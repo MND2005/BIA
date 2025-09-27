@@ -18,7 +18,7 @@ function CustomerDashboard() {
   ];
 
   const handleRideNow = () => {
-    router.push('/customer/ride-request');
+    router.push('/ride');
   };
 
   const DesktopNav = () => (
