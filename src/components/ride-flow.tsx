@@ -42,8 +42,9 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
-import { MapPlaceholder } from './map-placeholder';
 import { Separator } from './ui/separator';
+import { GoogleMapView } from './google-map-view';
+
 
 type RideState =
   | 'INITIAL'
@@ -405,7 +406,7 @@ export function RideFlow() {
 
   return (
     <div className="relative h-screen w-full overflow-hidden bg-background">
-      <MapPlaceholder />
+      <GoogleMapView />
       <Header />
       <div className="absolute inset-0 flex items-end md:items-center justify-center md:justify-end p-4 md:p-8">
         <Card

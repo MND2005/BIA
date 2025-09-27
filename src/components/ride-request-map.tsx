@@ -11,7 +11,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { MapPlaceholder } from './map-placeholder';
+import { GoogleMapView } from './google-map-view';
 import { useRouter } from 'next/navigation';
 
 export function RideRequestMap() {
@@ -22,7 +22,7 @@ export function RideRequestMap() {
 
   return (
     <div className="flex-1 relative w-full h-full">
-      <MapPlaceholder />
+      <GoogleMapView />
       <div className="absolute bottom-0 left-0 right-0 p-4 md:p-8 flex justify-center">
         <Card className="w-full max-w-sm">
           <CardHeader>
