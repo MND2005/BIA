@@ -160,5 +160,8 @@ export function LoginForm({ role }: { role: UserRole }) {
 
 export const signOut = async () => {
   await firebaseSignOut(auth);
-  localStorage.removeItem('userRole');
+  // Ensure this runs only on the client
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem('userRole');
+  }
 };
