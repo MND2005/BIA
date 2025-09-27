@@ -19,8 +19,10 @@ import { Logo } from './icons';
 
 export default function DashboardLayout({
   children,
+  desktopNav,
 }: {
   children: React.ReactNode;
+  desktopNav?: React.ReactNode;
 }) {
   const { user, role } = useAuth();
   const router = useRouter();
@@ -34,13 +36,18 @@ export default function DashboardLayout({
 
   return (
     <div className="flex min-h-screen w-full flex-col">
-      <header className="sticky top-0 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6">
+      <header className="sticky top-0 flex h-16 items-center gap-4 border-b bg-background px-4 md:px-6 z-10">
         <Link href="/" className="flex items-center gap-2 font-semibold">
           <Logo className="h-8 w-8" />
-          <span className="">BIA TaxiGo</span>
+          <span className="hidden md:inline-block">BIA TaxiGo</span>
         </Link>
-        <div className="flex w-full items-center gap-4 md:ml-auto md:gap-2 lg:gap-4">
-            <div className="ml-auto text-sm text-muted-foreground">
+        
+        <div className="flex-1 flex justify-center">
+            {desktopNav}
+        </div>
+        
+        <div className="flex items-center gap-4">
+            <div className="text-sm text-muted-foreground hidden lg:block">
                 {roleName} Dashboard
             </div>
           <DropdownMenu>

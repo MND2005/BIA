@@ -17,27 +17,27 @@ function CustomerDashboard() {
     { href: '#', icon: User, label: 'Profile' },
   ];
 
-  return (
-    <DashboardLayout>
-      <div className="hidden md:flex justify-center sticky top-0 py-4 z-10">
-        <nav className="flex items-center gap-4 px-6 py-3 bg-background/80 backdrop-blur-sm rounded-full shadow-lg border">
-          {navLinks.map((link) => (
-            <Link
-              key={link.label}
-              href={link.href}
-              className={`flex items-center gap-2 px-4 py-2 rounded-full transition-colors ${
-                link.active
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-              }`}
-            >
-              <link.icon className="h-5 w-5" />
-              <span>{link.label}</span>
-            </Link>
-          ))}
-        </nav>
-      </div>
+  const DesktopNav = () => (
+     <nav className="hidden md:flex items-center gap-4">
+        {navLinks.map((link) => (
+        <Link
+            key={link.label}
+            href={link.href}
+            className={`flex items-center gap-2 px-3 py-2 rounded-md transition-colors text-sm font-medium ${
+            link.active
+                ? 'bg-primary text-primary-foreground'
+                : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+            }`}
+        >
+            <link.icon className="h-4 w-4" />
+            <span>{link.label}</span>
+        </Link>
+        ))}
+    </nav>
+  );
 
+  return (
+    <DashboardLayout desktopNav={<DesktopNav />}>
       <div className="grid gap-4 pb-24 md:pb-4">
         <h1 className="text-2xl font-bold">Welcome, {user?.displayName}!</h1>
         <p>This is your customer dashboard.</p>
