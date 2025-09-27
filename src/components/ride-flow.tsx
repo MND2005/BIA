@@ -15,7 +15,10 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { getGeocode, getLatLng } from 'use-places-autocomplete';
-import { useJsApiLoader, DirectionsService } from '@react-google-maps/api';
+import {
+  useJsApiLoader,
+  DirectionsService,
+} from '@react-google-maps/api';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -427,7 +430,7 @@ export function RideFlow() {
   const { isLoaded, loadError } = useJsApiLoader({
     id: 'google-map-script',
     googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '',
-    libraries: ['places', 'geocoding', 'directions'],
+    libraries: ['places', 'directions'],
   });
 
   const getAddressFromLatLng = useCallback(
@@ -613,7 +616,7 @@ export function RideFlow() {
 
   if (loadError) {
     return (
-      <div className="flex items-center justify-center h-full">
+      <div className="flex items-center justify-center h-screen">
         Error loading map
       </div>
     );
