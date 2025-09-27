@@ -6,6 +6,7 @@ import { withAuth } from '@/components/with-auth';
 import { useAuth } from '@/contexts/auth-context';
 import { Bell, Home, List, User } from 'lucide-react';
 import Link from 'next/link';
+import { RideRequestMap } from '@/components/ride-request-map';
 
 function CustomerDashboard() {
   const { user } = useAuth();
@@ -40,7 +41,7 @@ function CustomerDashboard() {
     <DashboardLayout desktopNav={<DesktopNav />}>
       <div className="grid gap-4 pb-24 md:pb-4">
         <h1 className="text-2xl font-bold">Welcome, {user?.displayName}!</h1>
-        <p>This is your customer dashboard.</p>
+        <RideRequestMap />
       </div>
 
       {/* Bottom Navigation for Mobile */}
