@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   ArrowRight,
   CheckCircle,
@@ -8,12 +8,14 @@ import {
   Loader2,
   MapPin,
   Star,
+  Clock,
+  Milestone,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { getGeocode, getLatLng } from 'use-places-autocomplete';
-import { useJsApiLoader } from '@react-google-maps/api';
+import { useJsApiLoader, DirectionsService } from '@react-google-maps/api';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -93,6 +95,8 @@ function RideRequestForm({
   dropoff,
   onPickupSelect,
   onDropoffSelect,
+  tripDistance,
+  tripDuration,
 }: {
   onRideRequest: () => void;
   pickupAddress: string;
@@ -103,6 +107,8 @@ function RideRequestForm({
   dropoff: LatLng | null;
   onPickupSelect: (address: string, coordinates: LatLng | null) => void;
   onDropoffSelect: (address: string, coordinates: LatLng | null) => void;
+  tripDistance: string | null;
+  tripDuration: string | null;
 }) {
   return (
     <>
@@ -131,6 +137,18 @@ function RideRequestForm({
           placeholder="Enter destination"
           isPickup={false}
         />
+        {tripDistance && tripDuration && (
+            <div className="flex justify-around p-2 bg-secondary rounded-lg">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                    <Milestone className="w-4 h-4 text-muted-foreground" />
+                    <span>{tripDistance}</span>
+                </div>
+                 <div className="flex items-center gap-2 text-sm font-medium">
+                    <Clock className="w-4 h-4 text-muted-foreground" />
+                    <span>{tripDuration}</span>
+                </div>
+            </div>
+        )}
       </CardContent>
       <CardFooter>
         <Button
@@ -401,16 +419,20 @@ export function RideFlow() {
   const [dropoffAddress, setDropoffAddress] = useState('');
   const [isGeocoding, setIsGeocoding] = useState(false);
 
+  const [directions, setDirections] =
+    useState<google.maps.DirectionsResult | null>(null);
+  const [tripDistance, setTripDistance] = useState<string | null>(null);
+  const [tripDuration, setTripDuration] = useState<string | null>(null);
+
   const { isLoaded, loadError } = useJsApiLoader({
     id: 'google-map-script',
     googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '',
-    libraries: ['places', 'geocoding'],
+    libraries: ['places', 'geocoding', 'directions'],
   });
 
-  // A simple wrapper for the Geocoder API
   const getAddressFromLatLng = useCallback(
     async (latLng: google.maps.LatLng): Promise<string> => {
-      if (typeof window === 'undefined' || !window.google?.maps?.Geocoder) {
+      if (!isLoaded || typeof window === 'undefined' || !window.google?.maps?.Geocoder) {
         return 'Geocoding not available';
       }
       const geocoder = new window.google.maps.Geocoder();
@@ -428,12 +450,12 @@ export function RideFlow() {
         });
       });
     },
-    []
+    [isLoaded]
   );
 
   const handleMapClick = useCallback(
     async (e: google.maps.MapMouseEvent) => {
-      if (!e.latLng) return;
+      if (!e.latLng || rideState !== 'INITIAL') return;
 
       setIsGeocoding(true);
       const clickedLatLng = { lat: e.latLng.lat(), lng: e.latLng.lng() };
@@ -443,23 +465,25 @@ export function RideFlow() {
         if (selectionMode === 'pickup') {
           setPickup(clickedLatLng);
           setPickupAddress(address);
-          setSelectionMode('dropoff'); // Auto-advance to dropoff
+          setSelectionMode('dropoff'); 
         } else {
           setDropoff(clickedLatLng);
           setDropoffAddress(address);
         }
       } catch (err) {
         console.error('Geocoding failed:', err);
-        // Optionally show a toast to the user
       } finally {
         setIsGeocoding(false);
       }
     },
-    [selectionMode, getAddressFromLatLng]
+    [selectionMode, getAddressFromLatLng, rideState]
   );
-  
+
   const handlePickupSelect = async (address: string, latLng: LatLng | null) => {
     setPickupAddress(address);
+    setDirections(null);
+    setTripDistance(null);
+    setTripDuration(null);
     if (latLng) {
       setPickup(latLng);
     } else if (address) {
@@ -472,13 +496,19 @@ export function RideFlow() {
         setPickup(null);
       }
     } else {
-        setPickup(null)
+      setPickup(null);
     }
   };
 
-  const handleDropoffSelect = async (address: string, latLng: LatLng | null) => {
+  const handleDropoffSelect = async (
+    address: string,
+    latLng: LatLng | null
+  ) => {
     setDropoffAddress(address);
-     if (latLng) {
+    setDirections(null);
+    setTripDistance(null);
+    setTripDuration(null);
+    if (latLng) {
       setDropoff(latLng);
     } else if (address) {
       try {
@@ -490,7 +520,7 @@ export function RideFlow() {
         setDropoff(null);
       }
     } else {
-        setDropoff(null)
+      setDropoff(null);
     }
   };
 
@@ -507,6 +537,23 @@ export function RideFlow() {
     }, 3000);
   };
 
+  const onDirectionsResponse = (
+    response: google.maps.DirectionsResult | null
+  ) => {
+    if (response !== null) {
+      if (response.status === 'OK') {
+        setDirections(response);
+        const route = response.routes[0].legs[0];
+        if (route) {
+          setTripDistance(route.distance?.text || null);
+          setTripDuration(route.duration?.text || null);
+        }
+      } else {
+        console.error('Directions request failed due to ' + response.status);
+      }
+    }
+  };
+
   const handlePaymentComplete = () => {
     setRideState('COMPLETE');
   };
@@ -517,7 +564,6 @@ export function RideFlow() {
 
   const handleBackToInitial = () => {
     setRideState('INITIAL');
-    // Don't reset locations, so user can edit them
   };
 
   const resetRide = () => {
@@ -527,6 +573,9 @@ export function RideFlow() {
     setPickupAddress('');
     setDropoffAddress('');
     setSelectionMode('pickup');
+    setDirections(null);
+    setTripDistance(null);
+    setTripDuration(null);
   };
 
   const renderContent = () => {
@@ -543,6 +592,8 @@ export function RideFlow() {
             dropoff={dropoff}
             onPickupSelect={handlePickupSelect}
             onDropoffSelect={handleDropoffSelect}
+            tripDistance={tripDistance}
+            tripDuration={tripDuration}
           />
         );
       case 'SEARCHING':
@@ -561,7 +612,11 @@ export function RideFlow() {
   };
 
   if (loadError) {
-    return <div className="flex items-center justify-center h-full">Error loading map</div>;
+    return (
+      <div className="flex items-center justify-center h-full">
+        Error loading map
+      </div>
+    );
   }
 
   if (!isLoaded) {
@@ -574,15 +629,30 @@ export function RideFlow() {
 
   return (
     <div className="relative h-screen w-full overflow-hidden bg-background">
-      <GoogleMapView onMapClick={handleMapClick} pickup={pickup} dropoff={dropoff} />
+      <GoogleMapView
+        onMapClick={handleMapClick}
+        pickup={pickup}
+        dropoff={dropoff}
+        directions={directions}
+      />
+      {pickup && dropoff && !directions && (
+        <DirectionsService
+          options={{
+            destination: dropoff,
+            origin: pickup,
+            travelMode: google.maps.TravelMode.DRIVING,
+          }}
+          callback={onDirectionsResponse}
+        />
+      )}
       <Header />
-      {(isGeocoding) && (
-          <div className="absolute top-20 left-1/2 -translate-x-1/2 z-20 bg-background/80 text-foreground px-4 py-2 rounded-full shadow-lg">
-            <div className="flex items-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin"/>
-                <span>Getting address...</span>
-            </div>
+      {isGeocoding && (
+        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-20 bg-background/80 text-foreground px-4 py-2 rounded-full shadow-lg">
+          <div className="flex items-center gap-2">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>Getting address...</span>
           </div>
+        </div>
       )}
       <div className="absolute inset-0 flex items-end md:items-center justify-center md:justify-end p-4 md:p-8">
         <Card

@@ -1,6 +1,6 @@
 'use client';
 
-import { GoogleMap, Marker } from '@react-google-maps/api';
+import { DirectionsRenderer, GoogleMap, Marker } from '@react-google-maps/api';
 
 const containerStyle = {
   width: '100%',
@@ -14,7 +14,9 @@ const center = {
 };
 
 const mapOptions = {
-    disableDefaultUI: true,
+    // enable controls
+    disableDefaultUI: false,
+    zoomControl: true,
     // Restrict map to Sri Lanka
     restriction: {
       latLngBounds: {
@@ -156,10 +158,12 @@ export function GoogleMapView({
     onMapClick,
     pickup,
     dropoff,
+    directions,
   }: {
     onMapClick?: (e: google.maps.MapMouseEvent) => void;
     pickup?: LatLng | null;
     dropoff?: LatLng | null;
+    directions?: google.maps.DirectionsResult | null;
   }) {
 
   return (
@@ -171,8 +175,9 @@ export function GoogleMapView({
         options={mapOptions}
         onClick={onMapClick}
       >
-        {pickup && <Marker position={pickup} label="P" />}
-        {dropoff && <Marker position={dropoff} label="D" />}
+        {!directions && pickup && <Marker position={pickup} label="P" />}
+        {!directions && dropoff && <Marker position={dropoff} label="D" />}
+        {directions && <DirectionsRenderer directions={directions} />}
       </GoogleMap>
        <div className="absolute inset-0 bg-black/10 pointer-events-none" />
     </div>
