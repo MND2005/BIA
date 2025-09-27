@@ -430,8 +430,7 @@ export function RideFlow() {
 
       const clickedLatLng = { lat: e.latLng.lat(), lng: e.latLng.lng() };
       
-      // Ensure window is defined (runs only on client)
-      if (typeof window === 'undefined') return;
+      if (typeof window === 'undefined' || !window.google?.maps?.Geocoder) return;
 
       const geocoder = new window.google.maps.Geocoder();
 
