@@ -3,7 +3,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
-import { Loader2 } from 'lucide-react';
 
 export type UserRole = 'customer' | 'driver' | 'admin';
 
@@ -41,6 +40,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setLoading(false);
     });
 
+    // On component unmount, unsubscribe from the listener
     return () => unsubscribe();
   }, []);
 
