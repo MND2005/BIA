@@ -30,30 +30,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setUser(user);
       if (!user) {
         setRole(null);
-        // User is logged out, no need to check localStorage
+        localStorage.removeItem('userRole');
+        setLoading(false);
+      } else {
+        // If user is found, get role from localStorage
+        const storedRole = localStorage.getItem('userRole') as UserRole;
+        if (storedRole) {
+          setRole(storedRole);
+        }
         setLoading(false);
       }
-      // If user is logged in, role will be set by the second useEffect
     });
+
     return () => unsubscribe();
   }, []);
-
-  useEffect(() => {
-    if (user) {
-      // This effect runs only on the client after mount, and when user state changes.
-      // It's safe to access localStorage here.
-      const storedRole = localStorage.getItem('userRole') as UserRole;
-      if (storedRole) {
-        setRole(storedRole);
-      }
-    }
-    // Only set loading to false after we've had a chance to check for a user
-    // and potentially a stored role.
-    const authStateChecked = true;
-    if (authStateChecked) {
-      setLoading(false);
-    }
-  }, [user]);
 
   const handleSetRole = (newRole: UserRole | null) => {
     setRole(newRole);
@@ -71,7 +61,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     loading,
   };
 
-  // To prevent hydration mismatch, we don't render children until loading is false.
   return (
     <AuthContext.Provider value={value}>
       {children}
