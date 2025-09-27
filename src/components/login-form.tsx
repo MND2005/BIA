@@ -1,39 +1,94 @@
 'use client';
 
+import { useState } from 'react';
 import {
-  GoogleAuthProvider,
-  signInWithPopup,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 
 import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
 import { auth } from '@/lib/firebase';
 import { useAuth, UserRole } from '@/contexts/auth-context';
+import { useToast } from '@/hooks/use-toast';
+import { Loader2 } from 'lucide-react';
+
+const formSchema = z.object({
+  email: z.string().email({ message: 'Please enter a valid email.' }),
+  password: z
+    .string()
+    .min(6, { message: 'Password must be at least 6 characters.' }),
+});
 
 export function LoginForm({ role }: { role: UserRole }) {
   const { setRole } = useAuth();
   const router = useRouter();
+  const { toast } = useToast();
+  const [isRegister, setIsRegister] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleSignIn = async () => {
-    const provider = new GoogleAuthProvider();
+  const form = useForm<z.infer<typeof formSchema>>({
+    resolver: zodResolver(formSchema),
+    defaultValues: {
+      email: '',
+      password: '',
+    },
+  });
+
+  const handleSubmit = async (values: z.infer<typeof formSchema>) => {
+    setIsLoading(true);
     try {
-      await signInWithPopup(auth, provider);
-      setRole(role);
-      router.push(`/${role}/dashboard`);
-    } catch (error) {
-      console.error('Error signing in with Google', error);
+      if (isRegister) {
+        await createUserWithEmailAndPassword(auth, values.email, values.password);
+        toast({
+            title: 'Registration successful',
+            description: 'You can now sign in with your credentials.',
+        });
+        setIsRegister(false); // Switch to sign-in form
+      } else {
+        await signInWithEmailAndPassword(auth, values.email, values.password);
+        setRole(role);
+        router.push(`/${role}/dashboard`);
+      }
+    } catch (error: any) {
+      console.error(error);
+      toast({
+        variant: 'destructive',
+        title: 'Authentication Failed',
+        description: error.message || 'An unexpected error occurred.',
+      });
+    } finally {
+        setIsLoading(false);
     }
   };
 
-  const pageTitle = `Sign in as ${role.charAt(0).toUpperCase() + role.slice(1)}`;
+  const roleName = role.charAt(0).toUpperCase() + role.slice(1);
+  const pageTitle = isRegister ? `Register as ${roleName}` : `Sign in as ${roleName}`;
+  const buttonText = isRegister ? 'Register' : 'Sign in';
+  const toggleText = isRegister
+    ? 'Already have an account? Sign in'
+    : "Don't have an account? Register";
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background">
@@ -41,20 +96,69 @@ export function LoginForm({ role }: { role: UserRole }) {
         <CardHeader>
           <CardTitle>{pageTitle}</CardTitle>
           <CardDescription>
-            Use your Google account to continue.
+            Enter your email and password to continue.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <Button className="w-full" onClick={handleSignIn}>
-            Sign in with Google
-          </Button>
-        </CardContent>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(handleSubmit)}>
+            <CardContent className="space-y-4">
+              <FormField
+                control={form.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Email</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="you@example.com"
+                        {...field}
+                        type="email"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="password"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Password</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="••••••••"
+                        {...field}
+                        type="password"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </CardContent>
+            <CardFooter className="flex flex-col gap-4">
+              <Button type="submit" className="w-full" disabled={isLoading}>
+                {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {buttonText}
+              </Button>
+              <Button
+                variant="link"
+                type="button"
+                onClick={() => setIsRegister(!isRegister)}
+                className="text-sm"
+              >
+                {toggleText}
+              </Button>
+            </CardFooter>
+          </form>
+        </Form>
       </Card>
     </div>
   );
 }
 
 export const signOut = async () => {
-    await firebaseSignOut(auth);
-    localStorage.removeItem('userRole');
-  };
+  await firebaseSignOut(auth);
+  localStorage.removeItem('userRole');
+};
