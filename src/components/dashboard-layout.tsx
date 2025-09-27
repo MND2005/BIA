@@ -16,13 +16,18 @@ import {
 import { signOut } from '@/components/login-form';
 import { useAuth } from '@/contexts/auth-context';
 import { Logo } from './icons';
+import { cn } from '@/lib/utils';
 
 export default function DashboardLayout({
   children,
   desktopNav,
+  mainClassName,
+  contentClassName,
 }: {
   children: React.ReactNode;
   desktopNav?: React.ReactNode;
+  mainClassName?: string;
+  contentClassName?: string;
 }) {
   const { user, role } = useAuth();
   const router = useRouter();
@@ -70,8 +75,10 @@ export default function DashboardLayout({
           </DropdownMenu>
         </div>
       </header>
-      <main className="flex flex-1 flex-col gap-4 p-4 md:gap-8 md:p-8">
-        {children}
+      <main className={cn('flex-1', mainClassName)}>
+        <div className={cn('flex flex-col flex-1 h-full p-4 md:p-8', contentClassName)}>
+         {children}
+        </div>
       </main>
     </div>
   );
