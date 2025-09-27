@@ -1,7 +1,6 @@
 'use client';
 
-import { GoogleMap, useJsApiLoader, Marker } from '@react-google-maps/api';
-import { Loader2 } from 'lucide-react';
+import { GoogleMap, Marker } from '@react-google-maps/api';
 
 const containerStyle = {
   width: '100%',
@@ -162,23 +161,6 @@ export function GoogleMapView({
     pickup?: LatLng | null;
     dropoff?: LatLng | null;
   }) {
-  const { isLoaded, loadError } = useJsApiLoader({
-    id: 'google-map-script',
-    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '',
-    libraries: ['places', 'geocoding'],
-  });
-
-  if (loadError) {
-    return <div className="flex items-center justify-center h-full">Error loading map</div>;
-  }
-
-  if (!isLoaded) {
-    return (
-      <div className="flex items-center justify-center h-full bg-muted">
-        <Loader2 className="h-8 w-8 animate-spin" />
-      </div>
-    );
-  }
 
   return (
     <div className="absolute inset-0">

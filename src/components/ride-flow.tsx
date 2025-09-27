@@ -13,6 +13,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { getGeocode, getLatLng } from 'use-places-autocomplete';
+import { useJsApiLoader } from '@react-google-maps/api';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -400,6 +401,12 @@ export function RideFlow() {
   const [dropoffAddress, setDropoffAddress] = useState('');
   const [isGeocoding, setIsGeocoding] = useState(false);
 
+  const { isLoaded, loadError } = useJsApiLoader({
+    id: 'google-map-script',
+    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '',
+    libraries: ['places', 'geocoding'],
+  });
+
   // A simple wrapper for the Geocoder API
   const getAddressFromLatLng = useCallback(
     async (latLng: google.maps.LatLng): Promise<string> => {
@@ -552,6 +559,18 @@ export function RideFlow() {
         return null;
     }
   };
+
+  if (loadError) {
+    return <div className="flex items-center justify-center h-full">Error loading map</div>;
+  }
+
+  if (!isLoaded) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-background">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="relative h-screen w-full overflow-hidden bg-background">
