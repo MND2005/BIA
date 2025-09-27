@@ -8,13 +8,24 @@ const containerStyle = {
   height: '100%',
 };
 
+// Centered on Sri Lanka
 const center = {
-  lat: 34.052235,
-  lng: -118.243683,
+  lat: 7.8731,
+  lng: 80.7718,
 };
 
 const mapOptions = {
     disableDefaultUI: true,
+    // Restrict map to Sri Lanka
+    restriction: {
+      latLngBounds: {
+        north: 9.835,
+        south: 5.92,
+        west: 79.65,
+        east: 81.88,
+      },
+      strictBounds: false,
+    },
     styles: [
         {
           "featureType": "all",
@@ -164,7 +175,7 @@ export function GoogleMapView() {
       <GoogleMap
         mapContainerStyle={containerStyle}
         center={center}
-        zoom={12}
+        zoom={8}
         options={mapOptions}
       >
         <Marker position={center} />
