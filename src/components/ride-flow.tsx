@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import {
   ArrowRight,
@@ -45,7 +45,6 @@ import { useToast } from '@/hooks/use-toast';
 import { Separator } from './ui/separator';
 import { GoogleMapView } from './google-map-view';
 
-
 type RideState =
   | 'INITIAL'
   | 'SEARCHING'
@@ -53,6 +52,10 @@ type RideState =
   | 'IN_PROGRESS'
   | 'PAYMENT'
   | 'COMPLETE';
+  
+type LatLng = { lat: number; lng: number };
+
+type SelectionMode = 'pickup' | 'dropoff';
 
 const tipFormSchema = z.object({
   rideFare: z.coerce.number().min(1, { message: 'Fare must be at least 1.' }),
@@ -82,30 +85,56 @@ function Header() {
 
 function RideRequestForm({
   onRideRequest,
+  pickup,
+  dropoff,
+  setPickup,
+  setDropoff,
 }: {
   onRideRequest: () => void;
+  pickup: LatLng | null;
+  dropoff: LatLng | null;
+  setPickup: (location: LatLng | null, address: string) => void;
+  setDropoff: (location: LatLng | null, address: string) => void;
 }) {
+  const [pickupAddress, setPickupAddress] = useState('123 Main St, Anytown, USA');
+  const [dropoffAddress, setDropoffAddress] = useState('456 High St, Anytown, USA');
+  const [selectionMode, setSelectionMode] = useState<SelectionMode>('pickup');
+
+  useEffect(() => {
+    // Sync external address changes if needed, e.g., from geocoding
+    if (pickup) {
+        // Here you might get an address from a geocoding result and set it
+    }
+  }, [pickup, dropoff]);
+
   return (
     <>
       <CardHeader>
         <CardTitle className="font-headline text-2xl">
           Where to?
         </CardTitle>
+        <CardDescription>
+            Tap on the map to set your {selectionMode} location.
+        </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <div className="relative">
           <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
           <Input
-            defaultValue="123 Main St, Anytown, USA"
-            className="pl-10"
+            value={pickupAddress}
+            onChange={(e) => setPickupAddress(e.target.value)}
+            onFocus={() => setSelectionMode('pickup')}
+            className={cn('pl-10', selectionMode === 'pickup' && 'ring-2 ring-primary')}
             placeholder="Enter pickup location"
           />
         </div>
         <div className="relative">
           <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
           <Input
-            defaultValue="456 High St, Anytown, USA"
-            className="pl-10"
+            value={dropoffAddress}
+            onChange={(e) => setDropoffAddress(e.target.value)}
+            onFocus={() => setSelectionMode('dropoff')}
+            className={cn('pl-10', selectionMode === 'dropoff' && 'ring-2 ring-primary')}
             placeholder="Enter destination"
           />
         </div>
@@ -361,8 +390,78 @@ function RatingForm({ onComplete }: { onComplete: () => void }) {
   );
 }
 
+// A simple wrapper for the Geocoder API
+const getAddressFromLatLng = (
+    geocoder: google.maps.Geocoder,
+    latLng: google.maps.LatLng
+  ): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      geocoder.geocode({ location: latLng }, (results, status) => {
+        if (status === 'OK') {
+          if (results && results[0]) {
+            resolve(results[0].formatted_address);
+          } else {
+            reject('No results found');
+          }
+        } else {
+          reject(status);
+        }
+      });
+    });
+  };
+
 export function RideFlow() {
   const [rideState, setRideState] = useState<RideState>('INITIAL');
+  const [pickup, setPickup] = useState<LatLng | null>(null);
+  const [dropoff, setDropoff] = useState<LatLng | null>(null);
+  const [selectionMode, setSelectionMode] = useState<SelectionMode>('pickup');
+
+  // We need to hold a ref to the form's internal state to update it from the map
+  const rideRequestFormRef = useRef<{
+    setPickupAddress: (address: string) => void;
+    setDropoffAddress: (address: string) => void;
+  } | null>(null);
+
+  const handleSetPickup = (location: LatLng | null, address: string) => {
+    setPickup(location);
+    if (rideRequestFormRef.current) {
+        rideRequestFormRef.current.setPickupAddress(address);
+    }
+  };
+
+  const handleSetDropoff = (location: LatLng | null, address: string) => {
+    setDropoff(location);
+    if (rideRequestFormRef.current) {
+        rideRequestFormRef.current.setDropoffAddress(address);
+    }
+  };
+
+
+  const handleMapClick = useCallback((e: google.maps.MapMouseEvent) => {
+    if (!e.latLng) return;
+  
+    const clickedLatLng = { lat: e.latLng.lat(), lng: e.latLng.lng() };
+    const geocoder = new window.google.maps.Geocoder();
+  
+    getAddressFromLatLng(geocoder, e.latLng).then(address => {
+        if (selectionMode === 'pickup') {
+          setPickup(clickedLatLng);
+          if (rideRequestFormRef.current) {
+            rideRequestFormRef.current.setPickupAddress(address);
+          }
+          setSelectionMode('dropoff'); // Auto-advance to dropoff
+        } else {
+          setDropoff(clickedLatLng);
+          if (rideRequestFormRef.current) {
+            rideRequestFormRef.current.setDropoffAddress(address);
+          }
+        }
+      }).catch(err => {
+        console.error("Geocoding failed:", err);
+        // Optionally show a toast to the user
+      });
+  
+  }, [selectionMode]);
 
   const handleRequestRide = () => {
     setRideState('SEARCHING');
@@ -383,12 +482,70 @@ export function RideFlow() {
 
   const handleRatingComplete = () => {
     setRideState('INITIAL');
+    setPickup(null);
+    setDropoff(null);
+    if (rideRequestFormRef.current) {
+        rideRequestFormRef.current.setPickupAddress('123 Main St, Anytown, USA');
+        rideRequestFormRef.current.setDropoffAddress('456 High St, Anytown, USA');
+    }
+  };
+  
+  const RideRequestFormWrapper = (props: any) => {
+    const [pickupAddress, setPickupAddress] = useState('123 Main St, Anytown, USA');
+    const [dropoffAddress, setDropoffAddress] = useState('456 High St, Anytown, USA');
+    
+    // Expose address setters to the parent through a ref
+    React.useImperativeHandle(rideRequestFormRef, () => ({
+        setPickupAddress,
+        setDropoffAddress
+    }));
+  
+    return (
+        <>
+          <CardHeader>
+            <CardTitle className="font-headline text-2xl">
+              Where to?
+            </CardTitle>
+            <CardDescription>
+                Tap on the map to set your {selectionMode} location.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <div className="relative">
+              <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+              <Input
+                value={pickupAddress}
+                readOnly
+                onFocus={() => setSelectionMode('pickup')}
+                className={cn('pl-10', selectionMode === 'pickup' && 'ring-2 ring-primary')}
+                placeholder="Select pickup on map"
+              />
+            </div>
+            <div className="relative">
+              <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+              <Input
+                value={dropoffAddress}
+                readOnly
+                onFocus={() => setSelectionMode('dropoff')}
+                className={cn('pl-10', selectionMode === 'dropoff' && 'ring-2 ring-primary')}
+                placeholder="Select destination on map"
+              />
+            </div>
+          </CardContent>
+          <CardFooter>
+            <Button onClick={props.onRideRequest} className="w-full" size="lg" disabled={!pickup || !dropoff}>
+              Request Ride
+              <ArrowRight className="ml-2" />
+            </Button>
+          </CardFooter>
+        </>
+      );
   };
 
   const renderContent = () => {
     switch (rideState) {
       case 'INITIAL':
-        return <RideRequestForm onRideRequest={handleRequestRide} />;
+        return <RideRequestFormWrapper onRideRequest={handleRequestRide} />;
       case 'SEARCHING':
         return <SearchingForDriver />;
       case 'DRIVER_ASSIGNED':
@@ -406,7 +563,7 @@ export function RideFlow() {
 
   return (
     <div className="relative h-screen w-full overflow-hidden bg-background">
-      <GoogleMapView />
+      <GoogleMapView onMapClick={handleMapClick} pickup={pickup} dropoff={dropoff}/>
       <Header />
       <div className="absolute inset-0 flex items-end md:items-center justify-center md:justify-end p-4 md:p-8">
         <Card
@@ -418,7 +575,11 @@ export function RideFlow() {
               variant="ghost"
               size="icon"
               className="absolute top-3 left-3"
-              onClick={() => setRideState('INITIAL')}
+              onClick={() => {
+                  setRideState('INITIAL');
+                  setPickup(null);
+                  setDropoff(null);
+              }}
             >
               <ChevronLeft className="h-5 w-5" />
             </Button>

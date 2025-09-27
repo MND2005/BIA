@@ -151,11 +151,21 @@ const mapOptions = {
       ]
 };
 
+type LatLng = { lat: number; lng: number };
 
-export function GoogleMapView() {
+export function GoogleMapView({
+    onMapClick,
+    pickup,
+    dropoff,
+  }: {
+    onMapClick?: (e: google.maps.MapMouseEvent) => void;
+    pickup?: LatLng | null;
+    dropoff?: LatLng | null;
+  }) {
   const { isLoaded, loadError } = useJsApiLoader({
     id: 'google-map-script',
     googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '',
+    libraries: ['places', 'geocoding'],
   });
 
   if (loadError) {
@@ -177,8 +187,10 @@ export function GoogleMapView() {
         center={center}
         zoom={8}
         options={mapOptions}
+        onClick={onMapClick}
       >
-        <Marker position={center} />
+        {pickup && <Marker position={pickup} label="P" />}
+        {dropoff && <Marker position={dropoff} label="D" />}
       </GoogleMap>
        <div className="absolute inset-0 bg-black/10 pointer-events-none" />
     </div>
