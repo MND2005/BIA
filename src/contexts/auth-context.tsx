@@ -29,8 +29,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
-      const storedRole = localStorage.getItem('userRole') as UserRole;
-      setRole(user ? storedRole : null);
+      if (user) {
+        const storedRole = localStorage.getItem('userRole') as UserRole;
+        if (storedRole) {
+            setRole(storedRole);
+        }
+      } else {
+        localStorage.removeItem('userRole');
+        setRole(null);
+      }
       setLoading(false);
     });
 
@@ -50,14 +57,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     },
     loading,
   };
-
-  if (loading) {
-    return (
-        <div className="flex h-screen items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin" />
-        </div>
-    )
-  }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
