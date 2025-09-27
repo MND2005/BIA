@@ -1,20 +1,18 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import Image from 'next/image';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowRight,
-  Car,
   CheckCircle,
   ChevronLeft,
   Loader2,
   MapPin,
   Star,
-  User,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { getGeocode, getLatLng } from 'use-places-autocomplete';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -44,6 +42,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from './ui/separator';
 import { GoogleMapView } from './google-map-view';
+import { LocationAutocompleteInput } from './location-autocomplete-input';
 
 type RideState =
   | 'INITIAL'
@@ -91,6 +90,8 @@ function RideRequestForm({
   setSelectionMode,
   pickup,
   dropoff,
+  onPickupSelect,
+  onDropoffSelect,
 }: {
   onRideRequest: () => void;
   pickupAddress: string;
@@ -99,42 +100,36 @@ function RideRequestForm({
   setSelectionMode: (mode: SelectionMode) => void;
   pickup: LatLng | null;
   dropoff: LatLng | null;
+  onPickupSelect: (address: string, coordinates: LatLng | null) => void;
+  onDropoffSelect: (address: string, coordinates: LatLng | null) => void;
 }) {
   return (
     <>
       <CardHeader>
         <CardTitle className="font-headline text-2xl">Where to?</CardTitle>
         <CardDescription>
-          Tap on the map to set your {selectionMode} location.
+          Enter your pickup and drop-off locations.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <div className="relative">
-          <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-          <Input
-            value={pickupAddress}
-            readOnly
-            onFocus={() => setSelectionMode('pickup')}
-            className={cn(
-              'pl-10',
-              selectionMode === 'pickup' && 'ring-2 ring-primary'
-            )}
-            placeholder="Select pickup on map"
-          />
-        </div>
-        <div className="relative">
-          <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-          <Input
-            value={dropoffAddress}
-            readOnly
-            onFocus={() => setSelectionMode('dropoff')}
-            className={cn(
-              'pl-10',
-              selectionMode === 'dropoff' && 'ring-2 ring-primary'
-            )}
-            placeholder="Select destination on map"
-          />
-        </div>
+        <LocationAutocompleteInput
+          value={pickupAddress}
+          onValueChange={(address) => onPickupSelect(address, null)}
+          onSelect={(address, latLng) => onPickupSelect(address, latLng)}
+          onFocus={() => setSelectionMode('pickup')}
+          className={cn(selectionMode === 'pickup' && 'ring-2 ring-primary')}
+          placeholder="Enter pickup location"
+          isPickup={true}
+        />
+        <LocationAutocompleteInput
+          value={dropoffAddress}
+          onValueChange={(address) => onDropoffSelect(address, null)}
+          onSelect={(address, latLng) => onDropoffSelect(address, latLng)}
+          onFocus={() => setSelectionMode('dropoff')}
+          className={cn(selectionMode === 'dropoff' && 'ring-2 ring-primary')}
+          placeholder="Enter destination"
+          isPickup={false}
+        />
       </CardContent>
       <CardFooter>
         <Button
@@ -246,7 +241,7 @@ function InProgress() {
       <CardContent>
         <div className="flex items-center gap-2 mb-2">
           <MapPin className="h-4 w-4 text-primary" />
-          <p className="truncate text-sm">456 High St, Anytown, USA</p>
+          <p className="truncate text-sm">{/* TODO: Dropoff address */}</p>
         </div>
         <Progress value={progress} />
       </CardContent>
@@ -396,62 +391,101 @@ function RatingForm({ onComplete }: { onComplete: () => void }) {
   );
 }
 
-// A simple wrapper for the Geocoder API
-const getAddressFromLatLng = (
-  geocoder: google.maps.Geocoder,
-  latLng: google.maps.LatLng
-): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    geocoder.geocode({ location: latLng }, (results, status) => {
-      if (status === 'OK') {
-        if (results && results[0]) {
-          resolve(results[0].formatted_address);
-        } else {
-          reject('No results found');
-        }
-      } else {
-        reject(status);
-      }
-    });
-  });
-};
-
 export function RideFlow() {
   const [rideState, setRideState] = useState<RideState>('INITIAL');
   const [pickup, setPickup] = useState<LatLng | null>(null);
   const [dropoff, setDropoff] = useState<LatLng | null>(null);
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('pickup');
-  const [pickupAddress, setPickupAddress] = useState('Select pickup on map');
-  const [dropoffAddress, setDropoffAddress] = useState('Select destination on map');
+  const [pickupAddress, setPickupAddress] = useState('');
+  const [dropoffAddress, setDropoffAddress] = useState('');
+  const [isGeocoding, setIsGeocoding] = useState(false);
+
+  // A simple wrapper for the Geocoder API
+  const getAddressFromLatLng = useCallback(
+    async (latLng: google.maps.LatLng): Promise<string> => {
+      if (typeof window === 'undefined' || !window.google?.maps?.Geocoder) {
+        return 'Geocoding not available';
+      }
+      const geocoder = new window.google.maps.Geocoder();
+      return new Promise((resolve, reject) => {
+        geocoder.geocode({ location: latLng }, (results, status) => {
+          if (status === 'OK') {
+            if (results && results[0]) {
+              resolve(results[0].formatted_address);
+            } else {
+              reject('No results found');
+            }
+          } else {
+            reject(status);
+          }
+        });
+      });
+    },
+    []
+  );
 
   const handleMapClick = useCallback(
-    (e: google.maps.MapMouseEvent) => {
+    async (e: google.maps.MapMouseEvent) => {
       if (!e.latLng) return;
 
+      setIsGeocoding(true);
       const clickedLatLng = { lat: e.latLng.lat(), lng: e.latLng.lng() };
-      
-      if (typeof window === 'undefined' || !window.google?.maps?.Geocoder) return;
 
-      const geocoder = new window.google.maps.Geocoder();
-
-      getAddressFromLatLng(geocoder, e.latLng)
-        .then((address) => {
-          if (selectionMode === 'pickup') {
-            setPickup(clickedLatLng);
-            setPickupAddress(address);
-            setSelectionMode('dropoff'); // Auto-advance to dropoff
-          } else {
-            setDropoff(clickedLatLng);
-            setDropoffAddress(address);
-          }
-        })
-        .catch((err) => {
-          console.error('Geocoding failed:', err);
-          // Optionally show a toast to the user
-        });
+      try {
+        const address = await getAddressFromLatLng(e.latLng);
+        if (selectionMode === 'pickup') {
+          setPickup(clickedLatLng);
+          setPickupAddress(address);
+          setSelectionMode('dropoff'); // Auto-advance to dropoff
+        } else {
+          setDropoff(clickedLatLng);
+          setDropoffAddress(address);
+        }
+      } catch (err) {
+        console.error('Geocoding failed:', err);
+        // Optionally show a toast to the user
+      } finally {
+        setIsGeocoding(false);
+      }
     },
-    [selectionMode]
+    [selectionMode, getAddressFromLatLng]
   );
+  
+  const handlePickupSelect = async (address: string, latLng: LatLng | null) => {
+    setPickupAddress(address);
+    if (latLng) {
+      setPickup(latLng);
+    } else if (address) {
+      try {
+        const results = await getGeocode({ address });
+        const { lat, lng } = await getLatLng(results[0]);
+        setPickup({ lat, lng });
+      } catch (error) {
+        console.error('Error getting coordinates for pickup', error);
+        setPickup(null);
+      }
+    } else {
+        setPickup(null)
+    }
+  };
+
+  const handleDropoffSelect = async (address: string, latLng: LatLng | null) => {
+    setDropoffAddress(address);
+     if (latLng) {
+      setDropoff(latLng);
+    } else if (address) {
+      try {
+        const results = await getGeocode({ address });
+        const { lat, lng } = await getLatLng(results[0]);
+        setDropoff({ lat, lng });
+      } catch (error) {
+        console.error('Error getting coordinates for dropoff', error);
+        setDropoff(null);
+      }
+    } else {
+        setDropoff(null)
+    }
+  };
 
   const handleRequestRide = () => {
     setRideState('SEARCHING');
@@ -471,27 +505,22 @@ export function RideFlow() {
   };
 
   const handleRatingComplete = () => {
-    setRideState('INITIAL');
-    setPickup(null);
-    setDropoff(null);
-    setPickupAddress('Select pickup on map');
-    setDropoffAddress('Select destination on map');
-    setSelectionMode('pickup');
+    resetRide();
   };
 
   const handleBackToInitial = () => {
     setRideState('INITIAL');
     // Don't reset locations, so user can edit them
   };
-  
+
   const resetRide = () => {
     setRideState('INITIAL');
     setPickup(null);
     setDropoff(null);
-    setPickupAddress('Select pickup on map');
-    setDropoffAddress('Select destination on map');
+    setPickupAddress('');
+    setDropoffAddress('');
     setSelectionMode('pickup');
-  }
+  };
 
   const renderContent = () => {
     switch (rideState) {
@@ -505,6 +534,8 @@ export function RideFlow() {
             setSelectionMode={setSelectionMode}
             pickup={pickup}
             dropoff={dropoff}
+            onPickupSelect={handlePickupSelect}
+            onDropoffSelect={handleDropoffSelect}
           />
         );
       case 'SEARCHING':
@@ -526,6 +557,14 @@ export function RideFlow() {
     <div className="relative h-screen w-full overflow-hidden bg-background">
       <GoogleMapView onMapClick={handleMapClick} pickup={pickup} dropoff={dropoff} />
       <Header />
+      {(isGeocoding) && (
+          <div className="absolute top-20 left-1/2 -translate-x-1/2 z-20 bg-background/80 text-foreground px-4 py-2 rounded-full shadow-lg">
+            <div className="flex items-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin"/>
+                <span>Getting address...</span>
+            </div>
+          </div>
+      )}
       <div className="absolute inset-0 flex items-end md:items-center justify-center md:justify-end p-4 md:p-8">
         <Card
           key={rideState}
@@ -536,7 +575,9 @@ export function RideFlow() {
               variant="ghost"
               size="icon"
               className="absolute top-3 left-3"
-              onClick={rideState === 'SEARCHING' ? resetRide : handleBackToInitial}
+              onClick={
+                rideState === 'SEARCHING' ? resetRide : handleBackToInitial
+              }
             >
               <ChevronLeft className="h-5 w-5" />
             </Button>
