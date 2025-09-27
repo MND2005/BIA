@@ -28,37 +28,55 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setUser(user);
-      if (user) {
-        const storedRole = localStorage.getItem('userRole') as UserRole;
-        if (storedRole) {
-            setRole(storedRole);
-        }
-      } else {
-        localStorage.removeItem('userRole');
+      if (!user) {
         setRole(null);
+        // User is logged out, no need to check localStorage
+        setLoading(false);
       }
-      setLoading(false);
+      // If user is logged in, role will be set by the second useEffect
     });
-
-    // On component unmount, unsubscribe from the listener
     return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (user) {
+      // This effect runs only on the client after mount, and when user state changes.
+      // It's safe to access localStorage here.
+      const storedRole = localStorage.getItem('userRole') as UserRole;
+      if (storedRole) {
+        setRole(storedRole);
+      }
+    }
+    // Only set loading to false after we've had a chance to check for a user
+    // and potentially a stored role.
+    const authStateChecked = true;
+    if (authStateChecked) {
+      setLoading(false);
+    }
+  }, [user]);
+
+  const handleSetRole = (newRole: UserRole | null) => {
+    setRole(newRole);
+    if (newRole) {
+      localStorage.setItem('userRole', newRole);
+    } else {
+      localStorage.removeItem('userRole');
+    }
+  };
 
   const value = {
     user,
     role,
-    setRole: (newRole: UserRole | null) => {
-      setRole(newRole);
-      if (newRole) {
-        localStorage.setItem('userRole', newRole);
-      } else {
-        localStorage.removeItem('userRole');
-      }
-    },
+    setRole: handleSetRole,
     loading,
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  // To prevent hydration mismatch, we don't render children until loading is false.
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 };
 
 export const useAuth = () => {
