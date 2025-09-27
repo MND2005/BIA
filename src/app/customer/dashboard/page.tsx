@@ -2,13 +2,13 @@
 
 import DashboardLayout from '@/components/dashboard-layout';
 import { withAuth } from '@/components/with-auth';
-import { useAuth } from '@/contexts/auth-context';
+import { Button } from '@/components/ui/button';
+import { useRouter } from 'next/navigation';
 import { Bell, Home, List, User } from 'lucide-react';
 import Link from 'next/link';
-import { RideRequestMap } from '@/components/ride-request-map';
 
 function CustomerDashboard() {
-  const { user } = useAuth();
+  const router = useRouter();
 
   const navLinks = [
     { href: '/customer/dashboard', icon: Home, label: 'Home', active: true },
@@ -16,6 +16,10 @@ function CustomerDashboard() {
     { href: '#', icon: Bell, label: 'Notifications' },
     { href: '#', icon: User, label: 'Profile' },
   ];
+
+  const handleRideNow = () => {
+    router.push('/customer/ride-request');
+  };
 
   const DesktopNav = () => (
     <nav className="hidden md:flex items-center gap-4">
@@ -39,10 +43,15 @@ function CustomerDashboard() {
   return (
     <DashboardLayout
       desktopNav={<DesktopNav />}
-      mainClassName="p-0 md:p-0"
-      contentClassName="relative"
+      mainClassName="flex items-center justify-center"
     >
-      <RideRequestMap />
+      <div className="text-center">
+        <h1 className="text-3xl font-bold mb-4">Welcome, Customer!</h1>
+        <p className="text-muted-foreground mb-8">Ready to go somewhere?</p>
+        <Button onClick={handleRideNow} size="lg">
+          Ride Now
+        </Button>
+      </div>
 
       {/* Bottom Navigation for Mobile */}
       <div className="fixed bottom-0 left-0 right-0 border-t bg-background p-2 md:hidden z-20">
